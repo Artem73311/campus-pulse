@@ -1,0 +1,305 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campus Pulse — афиша кампуса</title><style>:root{font:16px/1.5 Inter,system-ui,sans-serif;color:#24243b;background:#f7f7fb;--purple:#5143ae;--line:#dcdde7}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}.wrap{max-width:1160px;margin:auto;padding:0 24px}header{background:#fff;border-bottom:1px solid var(--line)}.bar,.tools,.intro,.dialogtop,.actions{display:flex;align-items:center;gap:12px}.bar,.intro,.dialogtop{justify-content:space-between}.bar{min-height:76px}.brand{font-size:21px;letter-spacing:-.8px}.mark{display:inline-grid;place-items:center;background:var(--purple);color:white;border-radius:9px;width:33px;height:33px;margin-right:5px}.tools{font-size:14px;overflow-wrap:anywhere}.intro{margin:50px 0 22px}h1,h2,h3,p{margin:0}h1{font-size:clamp(38px,6vw,70px);line-height:1.05;letter-spacing:-.06em}h2{line-height:1.25}button,input,select,textarea{font:inherit}button{cursor:pointer;background:white;color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 15px;font-weight:600}button:hover{border-color:var(--purple)}button:disabled{opacity:.55;cursor:wait}.primary,nav [aria-pressed=true]{background:var(--purple);border-color:var(--purple);color:white}nav{display:flex;gap:7px;margin-bottom:26px}.filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:18px;background:white;border:1px solid var(--line);border-radius:14px}label{display:grid;gap:4px;font-size:14px;font-weight:650}input,select,textarea{width:100%;border:1px solid #c7c8d4;border-radius:7px;background:white;color:#24243b;padding:9px;font-weight:400}.filters label:first-child{flex:2 1 190px}.filters select{min-width:140px}.check{display:flex;align-items:center;gap:6px;padding:10px}.check input{width:auto}.check input,button{accent-color:var(--purple)}#message{margin:20px 0;color:#51516a;min-height:1em}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:16px;padding-bottom:50px}.card{padding:0;text-align:left;overflow:hidden;background:white;border-radius:15px;display:flex;flex-direction:column}.cover{width:100%;padding:20px;display:flex;align-items:center;justify-content:space-between;background:#dfd9ff;color:#382b75}.mint{background:#c7ecdd;color:#1b4b3d}.amber{background:#ffe4ba;color:#70441d}.day{font-size:46px;letter-spacing:-3px;line-height:1}.month{font-size:15px;letter-spacing:0}.body{padding:18px;width:100%}.body h3{font-size:21px;line-height:1.22;margin-bottom:13px;overflow-wrap:anywhere}.meta{color:#52546b;font-weight:450;overflow-wrap:anywhere}.foot{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:14px}.actions{flex-wrap:wrap;margin-top:18px}dialog{width:min(525px,94vw);border:0;border-radius:16px;padding:24px;box-shadow:0 18px 65px #19172b40;color:inherit;max-height:90vh}dialog::backdrop{background:#18172877}.dialogtop{margin-bottom:16px}.dialogtop h2,.details{overflow-wrap:anywhere}.details p{margin:10px 0;white-space:pre-wrap}form{display:grid;gap:12px}textarea{resize:vertical}#feedback{color:#a22c38;margin-top:12px}.danger{color:#a22c38}:focus-visible{outline:3px solid #887be4;outline-offset:2px}@media(max-width:620px){.wrap{padding:0 14px}.bar{min-height:62px}.intro{align-items:start;flex-direction:column;margin:32px 0 18px}.filters label:not(.check){flex:1 1 140px}.filters select{min-width:0}.tools{flex-wrap:wrap;justify-content:end}.brand{white-space:nowrap;font-size:17px}.tools span{max-width:125px;font-size:12px}}
+
+#mode{margin:0 0 20px;color:#595970;font-size:13px}</style></head><body>
+<header><div class="wrap bar"><strong class="brand"><span class="mark" aria-hidden="true">∿</span> Campus Pulse</strong><div class="tools"><span id="identity"></span><button id="auth">Войти</button></div></div></header>
+<main class="wrap">
+<div class="intro"><h1>Афиша кампуса</h1><button id="create" class="primary" hidden>＋ Создать событие</button></div>
+<p id="mode"></p><nav aria-label="Раздел афиши"><button id="all" aria-pressed="true">Все события</button><button id="mine" aria-pressed="false" hidden>Мои события</button></nav>
+<section class="filters" aria-label="Поиск и фильтры"><label>Название<input id="search" type="search" placeholder="Найти событие"></label><label>Категория<select id="category"><option value="">Все категории</option></select></label><label>По дате<select id="sort"><option value="1">Сначала ближайшие</option><option value="-1">Сначала поздние</option></select></label><label class="check"><input id="future" type="checkbox" checked> Только будущие</label></section>
+<p id="message" role="status"></p><button id="retry" hidden>Повторить</button><section id="cards" aria-label="Мероприятия"></section>
+</main>
+<dialog id="dialog"><div class="dialogtop"><h2 id="dialogTitle"></h2><button type="button" id="close" aria-label="Закрыть">×</button></div><div id="content"></div><p id="feedback" role="alert"></p></dialog>
+<script>
+// Optional cloud configuration (public key only; never use a service-role key).
+const supabaseUrl = '';
+const publicKey = '';
+const cloudMode = Boolean(supabaseUrl && publicKey);
+async function request(cmd, values={}) { return cloudMode ? cloudRequest(cmd,values) : localRequest(cmd,values); }
+document.getElementById('mode').textContent = cloudMode ? 'Облачный режим · Supabase' : 'Локальный деморежим · данные сохраняются в этом браузере. Используйте только тестовые данные.';
+
+const STORAGE_KEY = 'campus-pulse-local-v1';
+let temporaryData;
+function saveLocal(data) {
+  temporaryData = data;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (_) { /* private mode: current tab only */ }
+}
+function getLocal() {
+  try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch (_) {}
+  if (temporaryData) return temporaryData;
+  const rows = [
+    ['Лаборатория городской среды','Обсудим студенческие проекты и исследуем пространство кампуса.','Наука','Лаборатория 204','iris'],
+    ['Вечер настольных игр','Открытая встреча для любителей настольных игр и новых знакомств.','Общение','Студенческий центр','amber'],
+    ['Открытая тренировка','Разминка и командная эстафета для студентов любого уровня подготовки.','Спорт','Спортивный зал','mint']
+  ];
+  const data = {users:[], session:'', events: rows.map((r,i)=>({id:'example-'+i,creator_id:'example',title:r[0],description:r[1],category:r[2],location:r[3],cover_style:r[4],status:'published',starts_at:new Date(Date.now()+(i+2)*86400000).toISOString()})), members:[{event_id:'example-0',user_id:'example'}]};
+  saveLocal(data); return data;
+}
+async function passwordHash(password,salt) {
+  if (!globalThis.crypto?.subtle) throw Error('Для входа откройте файл в современном Chrome или Edge.');
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+  const bytes=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:100000,hash:'SHA-256'},key,256);
+  return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function localRequest(cmd, values={}) {
+  const data=getLocal();
+  if(cmd==='register'||cmd==='login') {
+    const email=String(values.email).trim().toLowerCase(), password=String(values.password);
+    let user=data.users.find(u=>u.email===email);
+    if(cmd==='register') {
+      if(user)throw Error('Аккаунт с таким email уже существует.');
+      if(password.length<8)throw Error('Пароль должен содержать не менее 8 символов.');
+      const id=crypto.randomUUID(); user={id,email,salt:crypto.randomUUID()};
+      user.hash=await passwordHash(password,user.salt); data.users.push(user);
+    } else if(!user || user.hash!==await passwordHash(password,user.salt))throw Error('Неверный email или пароль.');
+    data.session=user.id;saveLocal(data);return {notice:cmd==='register'?'Локальный аккаунт создан.':'Вы вошли в аккаунт.'};
+  }
+  if(cmd==='logout'){data.session='';saveLocal(data);return;}
+  const user=data.users.find(u=>u.id===data.session);
+  if(cmd==='state')return {email:user?.email||'',events:data.events.filter(e=>e.status==='published'||e.creator_id===user?.id).map(e=>({...e,mine:e.creator_id===user?.id,count:data.members.filter(m=>m.event_id===e.id).length,joined:data.members.some(m=>m.event_id===e.id&&m.user_id===user?.id)}))};
+  if(!user)throw Error('Войдите в аккаунт.');
+  const {id,...fields}=values, event=data.events.find(e=>e.id===id);
+  if(cmd==='create'||cmd==='update'){
+    if(fields.status==='published'&&Date.parse(fields.starts_at)<=Date.now())throw Error('Выберите будущую дату мероприятия.');
+    if(cmd==='create')data.events.push({...fields,id:crypto.randomUUID(),creator_id:user.id});
+    else {if(!event||event.creator_id!==user.id)throw Error('Нет доступа.');Object.assign(event,fields);}
+  }else if(cmd==='delete'){
+    if(!event||event.creator_id!==user.id)throw Error('Нет доступа.');data.events=data.events.filter(e=>e.id!==id);data.members=data.members.filter(m=>m.event_id!==id);
+  }else if(cmd==='join'){
+    if(!event||event.status!=='published'||Date.parse(event.starts_at)<=Date.now())throw Error('Запись закрыта.');
+    if(data.members.some(m=>m.event_id===id&&m.user_id===user.id))throw Error('Вы уже записаны.');data.members.push({event_id:id,user_id:user.id});
+  }else if(cmd==='leave')data.members=data.members.filter(m=>!(m.event_id===id&&m.user_id===user.id));
+  else throw Error('Неизвестная операция');
+  saveLocal(data);
+}
+
+
+
+
+let client;
+async function connection() {
+  if (!client) {
+    if (!supabaseUrl || !publicKey) throw Error('Для подключения нужны VITE_SUPABASE_URL и VITE_SUPABASE_PUBLIC_KEY.');
+    const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
+    client = createClient(supabaseUrl, publicKey);
+  }
+  return client;
+}
+function checked(result) {
+  if (result.error) {
+    const e = result.error;
+    if (e.code === '23505') throw Error('Вы уже записаны.');
+    if (e.message === 'Invalid login credentials') throw Error('Неверный email или пароль.');
+    if (e.message === 'Email not confirmed') throw Error('Подтвердите email по ссылке из письма.');
+    throw Error(e.message);
+  }
+  return result.data;
+}
+async function cloudRequest(cmd, values = {}) {
+
+  const db = await connection();
+  if (cmd === 'login') return checked(await db.auth.signInWithPassword(values));
+  if (cmd === 'register') {
+    const data = checked(await db.auth.signUp(values));
+    return {notice: data.session ? 'Аккаунт создан.' : 'Для входа подтвердите email по ссылке из письма.'};
+  }
+  if (cmd === 'logout') return checked(await db.auth.signOut());
+  const {session} = checked(await db.auth.getSession());
+  if (cmd === 'state') {
+    const [events, counts, members] = await Promise.all([
+      db.from('events').select('*').order('starts_at'), db.rpc('member_counts'),
+      session ? db.from('event_members').select('event_id').eq('user_id',session.user.id) : {data:[]}
+    ]);
+    const totals = new Map(checked(counts).map(r => [r.event_id, Number(r.total)]));
+    const joined = new Set(checked(members).map(r => r.event_id));
+    return {email:session?.user.email || '', events:checked(events).map(e => ({...e,
+      mine: e.creator_id === session?.user.id, count:totals.get(e.id) || 0, joined:joined.has(e.id)}))};
+  }
+  const {id,...fields} = values;
+  switch(cmd) {
+    case 'create': return checked(await db.from('events').insert(fields));
+    case 'update': checked(await db.from('events').update(fields).eq('id',id).select('id').single()); break;
+    case 'delete': checked(await db.from('events').delete().eq('id',id).select('id').single()); break;
+    case 'join': checked(await db.from('event_members').insert({event_id:id})); break;
+    case 'leave': checked(await db.from('event_members').delete().eq('event_id',id).eq('user_id',session.user.id)); break;
+    default: throw Error('Неизвестная операция');
+  }
+}
+
+
+const $=id=>document.getElementById(id);
+const categories=['Наука','Спорт','Культура','Технологии','Карьера','Общение'];
+const statuses={published:'Опубликовано',draft:'Черновик',cancelled:'Отменено'};
+const styles={iris:'Сиреневое',mint:'Мятное',amber:'Янтарное'};
+const fmt=(value,options)=>new Date(value).toLocaleString('ru-RU',options);
+const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const option=(v,label)=>'<option value="'+escape(v)+'">'+escape(label)+'</option>';
+const options=obj=>Object.entries(obj).map(([v,l])=>option(v,l)).join('');
+let state={email:'',events:[]}, mine=false, loading=false, failed=false;
+const errorText=e=>/fetch|network|load failed/i.test(e.message)?'Не удалось подключиться. Проверьте соединение и повторите попытку.':e.message;
+$('category').insertAdjacentHTML('beforeend',categories.map(c=>option(c,c)).join(''));
+function render(){
+  $('identity').textContent=state.email;
+  $('auth').textContent=state.email?'Выйти':'Войти';
+  $('mine').hidden=$('create').hidden=!state.email;
+  $('all').setAttribute('aria-pressed',!mine);$('mine').setAttribute('aria-pressed',mine);
+  if(loading || failed)return;
+  const list=state.events.filter(e=>(mine?e.mine:e.status==='published') &&
+    e.title.toLocaleLowerCase().includes($('search').value.trim().toLocaleLowerCase()) &&
+    (!$('category').value || e.category===$('category').value) &&
+    (!$('future').checked || Date.parse(e.starts_at)>Date.now()))
+    .sort((a,b)=>(Date.parse(a.starts_at)-Date.parse(b.starts_at))*Number($('sort').value));
+  $('cards').textContent='';
+  for(const e of list){
+    const b=document.createElement('button'); b.className='card';
+    b.innerHTML='<div class="cover '+(Object.prototype.hasOwnProperty.call(styles,e.cover_style)?e.cover_style:'iris')+'"><span class="day">'+fmt(e.starts_at,{day:'2-digit'})+' <span class="month">'+fmt(e.starts_at,{month:'short'})+'</span></span><span>'+escape(e.category)+'</span></div><div class="body"><h3>'+escape(e.title)+'</h3><div class="meta">'+fmt(e.starts_at,{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'})+'<br>'+escape(e.location)+'</div><div class="foot">Участников: '+e.count+(e.joined?' · Вы записаны':'')+(e.status!=='published'?' · '+statuses[e.status]:'')+'</div></div>';
+    b.onclick=()=>detail(e);$('cards').append(b);
+  }
+  $('message').textContent=list.length?'Найдено событий: '+list.length:'Событий по этим условиям пока нет.';
+}
+async function refresh(notice=''){
+  if(loading)return;
+  loading=true;failed=false;$('retry').hidden=true;$('cards').textContent='';$('message').textContent='Загружаем события…';
+  try {state=await request('state');if(!state.email)mine=false;loading=false;render();if(notice)$('message').textContent=notice;}
+  catch(e){loading=false;failed=true;$('message').textContent=errorText(e);$('retry').hidden=false;}
+}
+function dialog(title,html){
+  $('dialogTitle').textContent=title;$('content').innerHTML=html;$('feedback').textContent='';
+  if(!$('dialog').open)$('dialog').showModal();
+}
+function button(text,click,cls=''){
+  const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.onclick=click;return b;
+}
+let busy=false;
+async function perform(cmd,data,notice){
+  if(busy)return;
+  busy=true;const controls=[...$('dialog').querySelectorAll('button')];controls.forEach(b=>b.disabled=true);
+  try {const result=await request(cmd,data);$('dialog').close();await refresh(result?.notice||notice);}
+  catch(e){$('feedback').textContent=errorText(e);}
+  finally{controls.forEach(b=>b.disabled=false);busy=false;}
+}
+function auth(register=false){
+  dialog(register?'Создать аккаунт':'Вход в Campus Pulse','<form><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Пароль<input name="password" type="password" minlength="8" maxlength="256" required autocomplete="'+(register?'new-password':'current-password')+'"></label><button class="primary">'+(register?'Зарегистрироваться':'Войти')+'</button></form><div class="actions"></div>');
+  $('content').querySelector('form').onsubmit=ev=>{ev.preventDefault();perform(register?'register':'login',Object.fromEntries(new FormData(ev.target)),register?'Аккаунт создан.':'Вы вошли в аккаунт.');};
+  $('content').querySelector('.actions').append(button(register?'У меня есть аккаунт':'Создать аккаунт',()=>auth(!register)));
+}
+function detail(e){
+  dialog(e.title,'<div class="details"><p>'+escape(e.category)+' · '+statuses[e.status]+'</p><p>'+fmt(e.starts_at,{dateStyle:'full',timeStyle:'short'})+'<br>'+escape(e.location)+'</p><p>'+escape(e.description)+'</p><p>Участников: '+e.count+(e.joined?' · Вы записаны':'')+'</p></div><div class="actions"></div>');
+  const actions=$('content').querySelector('.actions');
+  if(e.joined)actions.append(button('Отменить запись',()=>perform('leave',{id:e.id},'Запись отменена.')));
+  else if(e.status==='published' && Date.parse(e.starts_at)>Date.now())
+    actions.append(button(state.email?'Записаться':'Войти, чтобы записаться',()=>state.email?perform('join',{id:e.id},'Вы записаны.'):auth(),'primary'));
+  else actions.append(document.createTextNode('Запись закрыта.'));
+  if(e.mine){
+    actions.append(button('Редактировать',()=>edit(e)),button('Удалить',()=>{
+      if(confirm('Удалить мероприятие «'+e.title+'» и все записи участников?'))perform('delete',{id:e.id},'Событие удалено.');
+    },'danger'));
+  }
+}
+function edit(e){
+  dialog(e?'Редактировать событие':'Новое событие','<form><label>Название<input name="title" minlength="5" maxlength="80" required></label><label>Описание<textarea name="description" minlength="15" maxlength="600" rows="3" required></textarea></label><label>Категория<select name="category">'+categories.map(c=>option(c,c)).join('')+'</select></label><label>Дата и время (местные)<input name="starts_at" type="datetime-local" required></label><label>Место<input name="location" maxlength="160" required></label><label>Оформление<select name="cover_style">'+options(styles)+'</select></label><label>Статус<select name="status">'+options(statuses)+'</select></label><button class="primary">Сохранить</button></form>');
+  const form=$('content').querySelector('form');
+  if(e)for(const el of form.elements){
+    if(!el.name)continue;
+    if(el.name==='starts_at'){const d=new Date(e.starts_at);el.value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+    else el.value=e[el.name];
+  }
+  form.onsubmit=ev=>{
+    ev.preventDefault();const data=Object.fromEntries(new FormData(form));
+    for(const key of ['title','description','location'])data[key]=data[key].trim();
+    if(data.title.length<5 || data.description.length<15 || !data.location){$('feedback').textContent='Проверьте длину названия, описания и место.';return;}
+    data.starts_at=new Date(data.starts_at).toISOString();
+    if(data.status==='published' && Date.parse(data.starts_at)<=Date.now()){$('feedback').textContent='Выберите будущую дату мероприятия.';return;}
+    if(e)data.id=e.id;
+    perform(e?'update':'create',data,'Событие сохранено в разделе «Мои события».');
+  };
+}
+$('auth').onclick=()=>{if(!state.email){auth();return;}dialog('Выйти из аккаунта?','<div class="actions"></div>');$('content').firstChild.append(button('Выйти',()=>perform('logout',{},'Вы вышли из аккаунта.')));};
+$('all').onclick=()=>{mine=false;render();};$('mine').onclick=()=>{mine=true;render();};
+$('create').onclick=()=>edit();$('close').onclick=()=>$('dialog').close();$('retry').onclick=()=>refresh();
+for(const id of ['category','future','sort','search'])$(id).addEventListener('input',render);
+window.addEventListener('online',()=>refresh());window.addEventListener('offline',()=>refresh());
+window.addEventListener('focus',()=>{if(!$('dialog').open && !busy)refresh();});
+setInterval(()=>{if(!document.hidden && !$('dialog').open && !busy)refresh();},30000);
+refresh();
+
+</script><script type="text/plain" data-source="supabase/schema.sql">
+begin;
+create table public.events (
+ id uuid primary key default gen_random_uuid(),
+ creator_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+ title text not null check(char_length(btrim(title)) between 5 and 80),
+ description text not null check(char_length(btrim(description)) between 15 and 600),
+ category text not null check(category in ('Наука','Спорт','Культура','Технологии','Карьера','Общение')),
+ starts_at timestamptz not null,
+ location text not null check(char_length(btrim(location)) between 1 and 160),
+ cover_style text not null default 'iris' check(cover_style in ('iris','mint','amber')),
+ created_at timestamptz not null default now()
+);
+create table public.event_members (
+ event_id uuid not null references public.events(id) on delete cascade,
+ user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+ joined_at timestamptz not null default now(), primary key(event_id,user_id)
+);
+alter table public.events enable row level security;
+alter table public.event_members enable row level security;
+revoke all on public.events,public.event_members from public,anon,authenticated;
+commit;
+
+</script>
+<script type="text/plain" data-source="supabase/seed.sql">
+-- Выполнить после создания хотя бы одного пользователя через Supabase Auth.
+do $$
+declare owner_id uuid := (select id from auth.users order by created_at limit 1);
+begin
+ if owner_id is null then raise exception 'Сначала создайте тестовый аккаунт в Authentication → Users'; end if;
+ insert into public.events(creator_id,title,description,category,starts_at,location,cover_style) values
+ (owner_id,'Лаборатория городской среды','Обсудим студенческие проекты и исследуем пространство кампуса.','Наука',now()+interval '2 days','Лаборатория 204','iris'),
+ (owner_id,'Вечер настольных игр','Открытая встреча для любителей настольных игр и новых знакомств.','Общение',now()+interval '3 days','Студенческий центр','amber'),
+ (owner_id,'Открытая тренировка','Разминка и командная эстафета для студентов любого уровня подготовки.','Спорт',now()+interval '4 days','Спортивный зал','mint');
+ insert into public.event_members(event_id,user_id) select id,owner_id from public.events where creator_id=owner_id order by starts_at limit 1 on conflict do nothing;
+end $$;
+
+</script>
+<script type="text/plain" data-source="supabase/migrations/002_event_status.sql">
+begin;
+alter table public.events add column status text not null default 'published'
+ check(status in ('draft','published','cancelled'));
+grant select on public.events to anon,authenticated;
+grant insert(title,description,category,starts_at,location,cover_style,status),
+ update(title,description,category,starts_at,location,cover_style,status), delete on public.events to authenticated;
+grant select, insert(event_id), delete on public.event_members to authenticated;
+create policy visible on public.events for select using(status='published' or creator_id=(select auth.uid()));
+create policy author_insert on public.events for insert to authenticated with check(creator_id=(select auth.uid()));
+create policy author_update on public.events for update to authenticated using(creator_id=(select auth.uid())) with check(creator_id=(select auth.uid()));
+create policy author_delete on public.events for delete to authenticated using(creator_id=(select auth.uid()));
+create policy own_entries on public.event_members for select to authenticated using(user_id=(select auth.uid()));
+create policy own_join on public.event_members for insert to authenticated with check(user_id=(select auth.uid()));
+create policy own_leave on public.event_members for delete to authenticated using(user_id=(select auth.uid()));
+create function public.check_event_date() returns trigger language plpgsql set search_path='' as $$
+begin
+ if new.status='published' and new.starts_at<=clock_timestamp() then raise exception 'Выберите будущую дату мероприятия'; end if;
+ return new;
+end $$;
+create trigger check_event_date before insert or update on public.events for each row execute function public.check_event_date();
+
+-- Блокировка строки события синхронизирует запись с одновременной отменой.
+create function public.check_registration() returns trigger language plpgsql security definer set search_path='' as $$
+declare ev public.events%rowtype;
+begin
+ select * into ev from public.events where id=new.event_id for share;
+ if not found or ev.status<>'published' or ev.starts_at<=clock_timestamp() then raise exception 'Запись закрыта'; end if;
+ return new;
+end $$;
+create trigger check_registration before insert on public.event_members for each row execute function public.check_registration();
+-- Возвращаем лишь агрегаты для доступных вызывающему событий.
+create function public.member_counts() returns table(event_id uuid,total bigint)
+ language sql stable security definer set search_path='' as $$
+ select e.id,count(m.user_id) from public.events e left join public.event_members m on m.event_id=e.id
+ where e.status='published' or e.creator_id=auth.uid() group by e.id
+$$;
+revoke all on function public.check_registration(),public.check_event_date(),public.member_counts() from public,anon,authenticated;
+grant execute on function public.member_counts() to anon,authenticated;
+commit;
+
+</script>
+</body></html>
